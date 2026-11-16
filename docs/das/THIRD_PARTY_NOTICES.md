@@ -7,7 +7,7 @@ and are ordered to match that directory listing.
 ## XLA
 
 - Source: https://github.com/ROCm/xla
-- Fixed source commit: `c4bf012d69a801cbe85125c9e9bc15df8a809ae9`
+- Fixed source commit: `c7c3b4d87c9de8941f9f0f64c9ef6d28d35487b9`
 - License: Apache License, Version 2.0
 - Original copyright: Copyright The OpenXLA Authors
 - Hygon modifications: HCU platform adaptations for the DTK toolchain, HCU codegen backend enablement, ROCm stream-executor and hipBLASLt runtime adjustments, Triton compilation-pipeline routing and IR-builder fixes for HCU targets, LLVM/Triton build-patch and workspace updates, and legacy HCU gfx9 target support.
@@ -51,7 +51,7 @@ and are ordered to match that directory listing.
 | hwloc | https://github.com/open-mpi/hwloc | 2.7.1 | BSD-3-Clause License | `third_party/hwloc` | — |
 | Implib.so | https://github.com/yugr/Implib.so | `2cce6cab8ff2c15f9da858ea0b68646a8d62aef2` | MIT License | `third_party/implib_so` | — |
 | libdrm | https://gitlab.freedesktop.org/mesa/drm | 2.4.120 | MIT License | `third_party/libdrm` | — |
-| LLVM Project | https://github.com/llvm/llvm-project | `7dd8867515732d1bc4a837edf6fe0658189398d3` | Apache License, Version 2.0 with LLVM Exceptions | `third_party/llvm` | Yes |
+| LLVM Project | https://github.com/llvm/llvm-project | `75a45c373407c13a44c7abb28a78d891a97fe665` | Apache License, Version 2.0 with LLVM Exceptions | `third_party/llvm` | Yes |
 | LLVM OpenMP Runtime | https://github.com/llvm/llvm-project (openmp 10.0.1 release tarball) | 10.0.1 | Apache License, Version 2.0 with LLVM Exceptions | `third_party/llvm_openmp` | — |
 | Intel MKL | https://www.intel.com/content/www/us/en/developer/tools/oneapi/onemkl.html | n/a (license-declaration stub) | BSD-3-Clause License (as declared by the vendored Bazel package) | `third_party/mkl` | — |
 | oneDNN (MKL-DNN) | https://github.com/oneapi-src/oneDNN | 3.7.3 | Apache License, Version 2.0 | `third_party/mkl_dnn` | — |
@@ -79,18 +79,18 @@ and are ordered to match that directory listing.
 | RobinMap | https://github.com/Tessil/robin-map | 1.3.0 | MIT License | `third_party/robin_map` | — |
 | ROCm Device Libraries | https://github.com/ROCm/llvm-project (`amd/device-libs`) | `53996464fa8d94b182ac4aaa7dc3a109ab524f45` | University of Illinois/NCSA Open Source License | `third_party/rocm_device_libs` | — |
 | Bazel rules_python | https://github.com/bazelbuild/rules_python | 1.8.5 | Apache License, Version 2.0 | `third_party/rules_python` | — |
-| Shardy | https://github.com/openxla/shardy | `8235be56e6739e6075de33898fd92fc69f0b40f5` | Apache License, Version 2.0 | `third_party/shardy` | — |
+| Shardy | https://github.com/openxla/shardy | `2832731619ffb4bcc718faa4aa8054214a68c969` | Apache License, Version 2.0 | `third_party/shardy` | — |
 | six | https://pypi.org/project/six/ | 1.16.0 | MIT License | `third_party/six.BUILD` | — |
 | Slinky | https://github.com/dsharlet/slinky | `dad55945ad3c70d3268ffc043078469db810cd03` | Apache License, Version 2.0 | `third_party/slinky` | — |
 | Snappy | https://github.com/google/snappy | 1.2.2 | BSD-3-Clause License | `third_party/snappy.BUILD` | — |
 | spdlog | https://github.com/gabime/spdlog | 1.15.2 | MIT License | `third_party/spdlog` | — |
 | SPIRV-LLVM-Translator | https://github.com/KhronosGroup/SPIRV-LLVM-Translator | `dad1f0eaab8047a4f73c50ed5f3d1694b78aae97` | University of Illinois/NCSA Open Source License | `third_party/spirv_llvm_translator` | — |
 | SQLite | https://sqlite.org/ | 3.53.2 (amalgamation 3530200) | Public Domain | `third_party/sqlite` | — |
-| StableHLO | https://github.com/openxla/stablehlo | `c2ceaecc9eddccd090db51ed609454f34fa6157d` | Apache License, Version 2.0 | `third_party/stablehlo` | — |
+| StableHLO | https://github.com/openxla/stablehlo | `7b1b15781ccbd770f50c7eef4b0c3e03834649fd` | Apache License, Version 2.0 | `third_party/stablehlo` | — |
 | TensorRT | https://github.com/NVIDIA/TensorRT | `9ec6eb6db39188c9f3d25f49c8ee3a9721636b56` | Apache License, Version 2.0 | `third_party/tensorrt` | — |
 | Transformer Engine | https://github.com/NVIDIA/TransformerEngine | 2.5 | Apache License, Version 2.0 | `third_party/transformer_engine` | — |
-| OpenAI Triton | https://github.com/triton-lang/triton | `72259b1cc3c543c361dcd185a6ff89662e8ed52f` | MIT License | `third_party/triton` | Yes |
-| TensorFlow Standard Library | https://github.com/openxla/xla/tree/main/xla/tsl | vendored with XLA `1c764a9d6d803887aadb7f566ed7b51c453bd07b` | Apache License, Version 2.0 | `third_party/tsl`, `xla/tsl` | — |
+| OpenAI Triton | https://github.com/triton-lang/triton | `96bc7e783a19958182794f477d5f72f9a77d5924` | MIT License | `third_party/triton` | Yes |
+| TensorFlow Standard Library | https://github.com/openxla/xla/tree/main/xla/tsl | vendored with XLA `c7c3b4d87c9de8941f9f0f64c9ef6d28d35487b9` | Apache License, Version 2.0 | `third_party/tsl`, `xla/tsl` | — |
 | libuv | https://github.com/libuv/libuv | 1.38.0 | MIT License | `third_party/uv` | — |
 | XNNPACK | https://github.com/google/XNNPACK | `efa2e754e390ab3024f6aa617385cb28bdfa9969` | BSD-3-Clause License | `third_party/xnnpack` | — |
 | zlib | https://github.com/madler/zlib | 1.3.1 | zlib License (Permissive) | `third_party/zlib.BUILD` | — |
