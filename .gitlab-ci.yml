@@ -1,0 +1,19 @@
+stages:
+  - quality-gate
+
+quality-gate:
+  stage: quality-gate
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+  tags:
+    - nmz
+  script:
+    - test -n "${PYPI_URL}" || (echo "PYPI_URL is not set for this pipeline (check CI/CD Variables; protected variables are not available to unprotected branches)" && exit 1)
+    - export PIP_INDEX_URL="${PYPI_URL%/}/nightly/dtk/+simple/"
+    - export PIP_TRUSTED_HOST=$(echo "${PIP_INDEX_URL}" | sed -E 's#^[A-Za-z]+://##; s#[:/].*$##')
+    - pip install hygon_quality_gate[scanners] -i "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}"
+    - python -m hygon_pr_gate.install_tools
+    # Fetch the target branch for the base comparison.
+    - git fetch origin $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+    - quality-pr-scan --base origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME} --head ${CI_COMMIT_SHA}
