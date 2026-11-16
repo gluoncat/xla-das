@@ -1,11 +1,82 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Targets GitLab CE 14.7: no nested !reference, no !reference in rules, and no
+# variable-in-variable inside the variables
+#
+# How a pipeline is triggered:
+#   * MR to main or develop -> core ci + quality-gate
+#   * push / merge to main -> full ci
+#   * webui "Run pipeline" on any branch -> jax ci
+#
+# CI/CD variables consumed below (group or project level):
+#   HARBOR_SITE           DTK image registry, image ${HARBOR_SITE}/hcu/base/dtk:${DTK_IMAGE_TAG}
+#   RESOURCE_SERVER_URL   internal resource server, setup_hcu_ci_env.sh fetches the AILLVM installer
+#   PYPI_URL              internal PyPI, the per-DTK index is derived as ${PYPI_URL}/nightly/dtk<ver>/+simple/
+#   HCU_JAX_DAS_GIT_URL   optional, jax-das URL, defaults ${CI_SERVER_URL}/dcutoolkit/deeplearing/jax-das.git
+#   HCU_JAX_DAS_REF       optional, jax-das ref, overrides the develop/main default
+#   HCU_JAX_DAS_TOKEN     optional, token used to clone jax-das, default CI_JOB_TOKEN
+#   HCU_PYTHON_VERSION    optional, default 3.12
+#   CISMI_CARDS           optional, cards requested through CIsmi, default 8
+
 stages:
   - quality-gate
+  - test
+
+variables:
+  DTK_IMAGE_TAG: "26.10-rockylinux8.6-py3.12"
+  CISMI_TIMEOUT: "3600"
+  CISMI_CARDS: "8"
+  HCU_PYTHON_VERSION: "3.12"
+
+workflow:
+  rules:
+    # MR pipelines: core ci + quality-gate
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # Branch pipelines only for main: push / merge into main runs full ci.
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
+    # "Run pipeline" from the UI, used to trigger jax ci on a branch.
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+# ---------------------------------------------------------------------------
+# Templates
+# ---------------------------------------------------------------------------
+# Shared by every job that needs a device: DTK env, HCU LLVM/bazelisk/node and
+# the CIsmi card reservation. Jobs inherit it with `extends` and never override
+# before_script, so no !reference is needed here.
+.hcu_job:
+  image: "${HARBOR_SITE}/hcu/base/dtk:${DTK_IMAGE_TAG}"
+  tags:
+    - nmz
+  before_script:
+    - source /opt/dtk/env.sh
+    - cd "${CI_PROJECT_DIR}"
+    - export DTK_VERSION="${DTK_IMAGE_TAG%%-*}"
+    - test -n "${DTK_VERSION}" || (echo "Cannot parse DTK version from ${DTK_IMAGE_TAG}" && exit 1)
+    - bash build_tools/hcu/setup_hcu_ci_env.sh
+    - test -n "${PYPI_URL}" || (echo "PYPI_URL is not set for this pipeline (check CI/CD Variables; protected variables are not available to unprotected branches)" && exit 1)
+    - export PIP_INDEX_URL="${PYPI_URL%/}/nightly/dtk$(echo ${DTK_VERSION} | tr -d '.')/+simple/"
+    - export PIP_TRUSTED_HOST=$(echo "${PIP_INDEX_URL}" | sed -E 's#^[A-Za-z]+://##; s#[:/].*$##')
+    - pip install cismi
+    - export HIP_VISIBLE_DEVICES="$(CIsmi need ${CISMI_CARDS} --timeout ${CISMI_TIMEOUT})"
+    - test -n "${HIP_VISIBLE_DEVICES}" || (echo "CIsmi returned no HCU devices" && exit 1)
+    - echo "Allocated ${CISMI_CARDS} HCU card(s) -> HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES}"
+    - |
+      visible=$("${ROCM_PATH:-/opt/dtk}/bin/rocminfo" | grep -c "Name: *gfx" || true)
+      echo "rocminfo reports ${visible} HCU card(s)"
+      if [ "${visible}" != "${CISMI_CARDS}" ]; then
+          echo "WARNING: rocminfo sees ${visible} card(s) but ${CISMI_CARDS} were allocated." >&2
+      fi
+
+# ---------------------------------------------------------------------------
+# Quality gate
+# ---------------------------------------------------------------------------
 
 quality-gate:
   stage: quality-gate
   allow_failure: true
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(main|develop)$/'
   tags:
     - nmz
   script:
@@ -14,6 +85,142 @@ quality-gate:
     - export PIP_TRUSTED_HOST=$(echo "${PIP_INDEX_URL}" | sed -E 's#^[A-Za-z]+://##; s#[:/].*$##')
     - pip install hygon_quality_gate[scanners] -i "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}"
     - python -m hygon_pr_gate.install_tools
-    # Fetch the target branch for the base comparison.
     - git fetch origin $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
     - quality-pr-scan --base origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME} --head ${CI_COMMIT_SHA}
+
+# ---------------------------------------------------------------------------
+# JAX CI -- manual ("Run pipeline"), 8 cards
+# ---------------------------------------------------------------------------
+
+jax-test:
+  extends: .hcu_job
+  variables:
+    CISMI_CARDS: "8"
+  stage: test
+  timeout: 3h
+  interruptible: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+  needs: []
+  script:
+    - source /opt/dtk/env.sh
+    - export JAXCI_XLA_GIT_DIR="${CI_PROJECT_DIR}"
+    - export JAXCI_HERMETIC_PYTHON_VERSION="${HCU_PYTHON_VERSION}"
+    - lscpu
+    - "${ROCM_PATH:-/opt/dtk}/bin/rocminfo"
+    - |
+      if [ -n "${HCU_JAX_DAS_REF}" ]; then
+          JAX_DAS_BRANCH="${HCU_JAX_DAS_REF}"
+      elif [ "${CI_COMMIT_REF_NAME}" = "develop" ]; then
+          JAX_DAS_BRANCH="develop"
+      else
+          JAX_DAS_BRANCH="main"
+      fi
+      JAX_DAS_URL="${HCU_JAX_DAS_GIT_URL:-${CI_SERVER_URL}/dcutoolkit/deeplearing/jax-das.git}"
+      echo "xla-das ref ${CI_COMMIT_REF_NAME} -> jax-das ${JAX_DAS_BRANCH} (${JAX_DAS_URL})"
+      # Password-less git (GIT_ASKPASS), so the token never lands in a remote URL.
+      cat > /tmp/git-askpass.sh << 'SCRIPT'
+      #!/bin/sh
+      case "$1" in
+        *Username*) echo "gitlab-ci-token" ;;
+        *Password*) echo "$GIT_TOKEN" ;;
+      esac
+      SCRIPT
+      chmod +x /tmp/git-askpass.sh
+      export GIT_ASKPASS=/tmp/git-askpass.sh GIT_TERMINAL_PROMPT=0
+      export GIT_TOKEN="${HCU_JAX_DAS_TOKEN:-${CI_JOB_TOKEN}}"
+      git clone --depth 1 --branch "${JAX_DAS_BRANCH}" "${JAX_DAS_URL}" jax-das
+      cp build_tools/hcu/run_jax_ci.sh jax-das/ci/
+    - cd jax-das
+    - bash ci/run_jax_ci.sh --test --single_gpu --//jax:build_jaxlib=wheel --//jax:build_jax=true --action_env=JAX_ENABLE_X64=1
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - jax-das/ci-artifacts/
+    reports:
+      junit:
+        - jax-das/ci-artifacts/*.xml
+
+# ---------------------------------------------------------------------------
+# XLA core CI -- MR to main / develop, automatic, 8 cards
+# ---------------------------------------------------------------------------
+
+xla-core-test:
+  extends: .hcu_job
+  variables:
+    CISMI_CARDS: "8"
+  stage: test
+  timeout: 2h
+  interruptible: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(main|develop)$/'
+      changes:
+        - xla/*
+        - xla/**/*
+        - third_party/gpus/*
+        - third_party/gpus/**/*
+        - third_party/llvm/*
+        - third_party/llvm/**/*
+        - third_party/triton/*
+        - third_party/triton/**/*
+        - build_tools/hcu/*
+        - build_tools/hcu/**/*
+        - BUILD.bazel
+        - MODULE.bazel
+        - WORKSPACE
+        - .bazelrc
+        - .gitlab-ci.yml
+  needs: []
+  script:
+    - source /opt/dtk/env.sh
+    - lscpu
+    - "${ROCM_PATH:-/opt/dtk}/bin/rocminfo"
+    - bash build_tools/hcu/run_xla_core_ci.sh --test
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - ci-artifacts/
+
+# ---------------------------------------------------------------------------
+# XLA full CI -- push / merge to main, automatic, 8 cards
+# ---------------------------------------------------------------------------
+
+xla-full-test:
+  extends: .hcu_job
+  variables:
+    CISMI_CARDS: "8"
+  stage: test
+  timeout: 3h
+  interruptible: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - xla/*
+        - xla/**/*
+        - third_party/gpus/*
+        - third_party/gpus/**/*
+        - third_party/llvm/*
+        - third_party/llvm/**/*
+        - third_party/triton/*
+        - third_party/triton/**/*
+        - build_tools/hcu/*
+        - build_tools/hcu/**/*
+        - BUILD.bazel
+        - MODULE.bazel
+        - WORKSPACE
+        - .bazelrc
+        - .gitlab-ci.yml
+  needs: []
+  script:
+    - source /opt/dtk/env.sh
+    - lscpu
+    - "${ROCM_PATH:-/opt/dtk}/bin/rocminfo"
+    - bash build_tools/hcu/run_xla_full_ci.sh --test --config=hcu --config=ci_single_gpu --config=hcu_sgpu --local_test_jobs=8
+    - bash build_tools/hcu/run_xla_full_ci.sh --test --config=hcu --config=ci_multi_gpu --config=hcu_mgpu --local_test_jobs=1
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - ci-artifacts/
