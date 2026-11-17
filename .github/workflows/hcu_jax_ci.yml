@@ -10,6 +10,7 @@
 #   HCU_JAX_DAS_REPO                optional, default set to HYGON-AI/jax-das
 #   HCU_JAX_DAS_REF                 optional, overrides the jax-das branch below
 #   HCU_DTK_VERSION                 optional, default set to 26.10.
+#   HCU_VISIBLE_DEVICES             optional, cards the runner may use, default 0-7
 
 name: HCU JAX CI
 permissions:
@@ -83,6 +84,7 @@ jobs:
     env:
       DTK_VERSION: ${{ vars.HCU_DTK_VERSION || '26.10' }}
       RESOURCE_SERVER_URL: ${{ vars.RESOURCE_SERVER_URL }}
+      HIP_VISIBLE_DEVICES: ${{ vars.HCU_VISIBLE_DEVICES || '0,1,2,3,4,5,6,7' }}
     container:
       image: ${{ vars.HCU_IMAGE_REGISTRY }}/hcu/base/dtk:${{ vars.HCU_DTK_VERSION || '26.10' }}-rockylinux8.6-py3.12
     defaults:
@@ -103,7 +105,7 @@ jobs:
         run: |
           lscpu
           source /opt/dtk/env.sh
-          "${ROCM_PATH:-/opt/dtk}/bin/rocminfo"
+          ROCR_VISIBLE_DEVICES="${HIP_VISIBLE_DEVICES}" "${ROCM_PATH:-/opt/dtk}/bin/rocminfo"
 
 
       - name: Checkout jax-das
@@ -130,7 +132,8 @@ jobs:
             --single_gpu \
             --//jax:build_jaxlib=wheel \
             --//jax:build_jax=true \
-            --action_env=JAX_ENABLE_X64=1
+            --action_env=JAX_ENABLE_X64=1 \
+            --local_test_jobs=8
 
       - name: Upload JAX test artifacts
         if: ${{ !cancelled() }}

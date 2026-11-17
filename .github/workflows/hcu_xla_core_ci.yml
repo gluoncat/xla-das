@@ -7,6 +7,7 @@
 # Repositories variables consumed below:
 #   HCU_IMAGE_REGISTRY              registry serving the HCU DTK image, "<registry>"
 #   HCU_DTK_VERSION                 optional, default set to 26.10. Selects the DTK image tag.
+#   HCU_VISIBLE_DEVICES             optional, cards the runner may use, default 0-7
 
 name: HCU XLA Core CI
 permissions:
@@ -84,6 +85,7 @@ jobs:
     env:
       DTK_VERSION: ${{ vars.HCU_DTK_VERSION || '26.10' }}
       RESOURCE_SERVER_URL: ${{ vars.RESOURCE_SERVER_URL }}
+      HIP_VISIBLE_DEVICES: ${{ vars.HCU_VISIBLE_DEVICES || '0,1,2,3,4,5,6,7' }}
     container:
       image: ${{ vars.HCU_IMAGE_REGISTRY }}/hcu/base/dtk:${{ vars.HCU_DTK_VERSION || '26.10' }}-rockylinux8.6-py3.12
     defaults:
@@ -105,13 +107,13 @@ jobs:
         run: |
           lscpu
           source /opt/dtk/env.sh
-          "${ROCM_PATH:-/opt/dtk}/bin/rocminfo"
+          ROCR_VISIBLE_DEVICES="${HIP_VISIBLE_DEVICES}" "${ROCM_PATH:-/opt/dtk}/bin/rocminfo"
 
       - name: Test XLA [core subset]
         working-directory: xla-das
         run: |
           source /opt/dtk/env.sh
-          bash build_tools/hcu/run_xla_core_ci.sh --test
+          bash build_tools/hcu/run_xla_core_ci.sh --test --local_test_jobs=4
 
       - name: Upload XLA test artifacts
         if: ${{ !cancelled() }}
