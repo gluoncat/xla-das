@@ -25,6 +25,7 @@ limitations under the License.
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include "llvm/Support/raw_ostream.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Pass/PassManager.h"
@@ -62,23 +63,6 @@ bool AnyNameContains(absl::Span<const std::string> names, absl::string_view need
     if (n.find(needle) != std::string::npos) return true;
   }
   return false;
-}
-
-int IndexOf(absl::Span<const std::string> names, absl::string_view needle) {
-  for (int i = 0; i < names.size(); ++i) {
-    if (names[i] == needle) {
-      return i;
-    }
-  }
-  return -1;
-}
-
-int CountOf(absl::Span<const std::string> names, absl::string_view needle) {
-  int n = 0;
-  for (const std::string& name : names) {
-    n += (name == needle) ? 1 : 0;
-  }
-  return n;
 }
 
 }  // namespace
@@ -160,6 +144,11 @@ TEST(CompilationPipelineTest, ContainsUnswitchLoopsCompositePass) {
     pass_names.push_back(pass.getName().str());
   }
   ASSERT_THAT(pass_names, Contains("TritonXLAUnswitchLoopsComposite"));
+
+  std::string pipeline_str;
+  llvm::raw_string_ostream os(pipeline_str);
+  pm.printAsTextualPipeline(os);
+  EXPECT_THAT(pipeline_str, ::testing::HasSubstr("xla-simplify-arith"));
 }
 
 
