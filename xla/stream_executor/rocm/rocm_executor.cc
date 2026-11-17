@@ -1348,9 +1348,10 @@ bool RocmExecutor::IsHostMemoryPinned(const void* ptr, uint64_t size) {
   hipDeviceptr_t pointer =
       reinterpret_cast<hipDeviceptr_t>(const_cast<void*>(ptr));
 
-  uint64_t start_addr;
-  uint64_t range_size;
-  unsigned int memory_type;
+  // DTK fills only the low 32 bits of RANGE_SIZE; keep the upper bits zero.
+  uint64_t start_addr = 0;
+  uint64_t range_size = 0;
+  unsigned int memory_type = 0;
   hipPointer_attribute attrs[3] = {HIP_POINTER_ATTRIBUTE_MEMORY_TYPE,
                                    HIP_POINTER_ATTRIBUTE_RANGE_START_ADDR,
                                    HIP_POINTER_ATTRIBUTE_RANGE_SIZE};
@@ -1362,6 +1363,12 @@ bool RocmExecutor::IsHostMemoryPinned(const void* ptr, uint64_t size) {
   }
 
   if (memory_type != hipMemoryTypeHost) {
+    return false;
+  }
+
+  // A registered range never starts at the null address.
+  if (start_addr == 0 || range_size == 0 ||
+      reinterpret_cast<uintptr_t>(ptr) < start_addr) {
     return false;
   }
 

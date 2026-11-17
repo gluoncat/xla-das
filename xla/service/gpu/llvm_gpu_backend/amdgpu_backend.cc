@@ -53,7 +53,6 @@ limitations under the License.
 #include "absl/strings/string_view.h"
 #include "absl/synchronization/mutex.h"
 #include "xla/tsl/platform/rocm_rocdl_path.h"
-#include "xla/tsl/platform/status_macros.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Analysis/CGSCCPassManager.h"
@@ -729,6 +728,25 @@ std::string StripInlineComments(std::string ir) {
   return out;
 }
 
+// Deletes the temporary files it owns on every exit path.
+class ScopedTempFileRemover {
+ public:
+  explicit ScopedTempFileRemover(std::vector<std::string> paths)
+      : paths_(std::move(paths)) {}
+
+  ScopedTempFileRemover(const ScopedTempFileRemover&) = delete;
+  ScopedTempFileRemover& operator=(const ScopedTempFileRemover&) = delete;
+
+  ~ScopedTempFileRemover() {
+    for (const std::string& path : paths_) {
+      std::remove(path.c_str());
+    }
+  }
+
+ private:
+  std::vector<std::string> paths_;
+};
+
 absl::StatusOr<std::string> OptimizeAndEmitModuleToHsacoByHcu(
     llvm::Module* module, absl::string_view gfx_version,
     int32_t optimization_level) {
@@ -744,6 +762,13 @@ absl::StatusOr<std::string> OptimizeAndEmitModuleToHsacoByHcu(
   const std::string ir_path = prefix + ".ll";
   const std::string asm_path = prefix + ".asm";
   const std::string hsaco_path = prefix + ".hsaco";
+
+  // The clang stages below can fail at any point, so drop the intermediate
+  // files on every exit path; the returned hsaco stays owned by the caller.
+  std::optional<ScopedTempFileRemover> remove_temp_files;
+  if (!HsacoCache::i().KeepTempFiles()) {
+    remove_temp_files.emplace(std::vector<std::string>{ir_path, asm_path});
+  }
 
   // HCU clang is based on LLVM 18, so it cannot parse attributes that newer LLVM releases emit in xla 0.11.0.
   static constexpr llvm::Attribute::AttrKind kUnsupportedParamAttributes[] = {
@@ -844,10 +869,6 @@ absl::StatusOr<std::string> OptimizeAndEmitModuleToHsacoByHcu(
       hsaco_path};
   ABSL_RETURN_IF_ERROR(ExecuteHcuClang(clang_program, hsaco_args));
 
-  if (!HsacoCache::i().KeepTempFiles()) {
-    std::remove(ir_path.c_str());
-    std::remove(asm_path.c_str());
-  }
   return hsaco_path;
 }
 #endif  // XLA_ROCM_ENABLE_HCU
