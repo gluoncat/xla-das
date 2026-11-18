@@ -31,18 +31,16 @@ test:hcu_test --test_output=errors
 test:hcu_test --test_verbose_timeout_warnings
 test:hcu_test --test_env=TF_TESTS_PER_GPU=1
 
-# Single-GPU: parallel_gpu_execute flocks one HCU per test and exports
-# HIP_VISIBLE_DEVICES, so tests can run concurrently across devices.
+# Single-GPU: parallel_gpu_execute pins one test per HCU taken from HIP_VISIBLE_DEVICES.
 build:ci_single_gpu --run_under=//build_tools/hcu:parallel_gpu_execute
 build:ci_single_gpu --flaky_test_attempts=3
 
-# Multi-GPU: must NOT use parallel_gpu_execute -- it pins each test to a single device
+# Multi-GPU: no parallel_gpu_execute, one test owns the whole card set.
 build:ci_multi_gpu --test_env=XLA_FLAGS="--xla_gpu_force_compilation_parallelism=16"
 build:ci_multi_gpu --test_env=NCCL_MAX_NCHANNELS=1
 build:ci_multi_gpu --test_sharding_strategy=disabled
 build:ci_multi_gpu --flaky_test_attempts=3
 build:ci_multi_gpu --experimental_guard_against_concurrent_changes
-build:ci_multi_gpu --test_env=HIP_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
 
 # align with rocm upstream
 test:hcu_sgpu -- \
@@ -51,13 +49,13 @@ test:hcu_sgpu -- \
 -//xla/backends/gpu/collectives:gpu_clique_key_test \
 -//xla/service:collective_ops_utils_test \
 -//xla/service:collective_pipeliner_test \
--//xla/service:collective_permute_cycle_test \
+-//xla/hlo/transforms/collectives:collective_permute_cycle_test \
 -//xla/service:batched_gather_scatter_normalizer_test \
--//xla/service:all_reduce_simplifier_test \
--//xla/service:all_gather_simplifier_test \
--//xla/service:reduce_scatter_decomposer_test \
--//xla/service:reduce_scatter_reassociate_test \
--//xla/service:reduce_scatter_combiner_test \
+-//xla/hlo/transforms/collectives:all_reduce_simplifier_test \
+-//xla/hlo/transforms/collectives:all_gather_simplifier_test \
+-//xla/hlo/transforms/collectives:reduce_scatter_decomposer_test \
+-//xla/hlo/transforms/collectives:reduce_scatter_reassociate_test \
+-//xla/hlo/transforms/collectives:reduce_scatter_combiner_test \
 -//xla/service:scatter_simplifier_test \
 -//xla/service:sharding_propagation_test \
 -//xla/service:sharding_remover_test \
@@ -80,13 +78,13 @@ test:hcu_mgpu -- \
 //xla/backends/gpu/runtime:all_reduce_test \
 //xla/service:collective_ops_utils_test \
 //xla/service:collective_pipeliner_test \
-//xla/service:collective_permute_cycle_test \
+//xla/hlo/transforms/collectives:collective_permute_cycle_test \
 //xla/service:batched_gather_scatter_normalizer_test \
-//xla/service:all_reduce_simplifier_test \
-//xla/service:all_gather_simplifier_test \
-//xla/service:reduce_scatter_decomposer_test \
-//xla/service:reduce_scatter_reassociate_test \
-//xla/service:reduce_scatter_combiner_test \
+//xla/hlo/transforms/collectives:all_reduce_simplifier_test \
+//xla/hlo/transforms/collectives:all_gather_simplifier_test \
+//xla/hlo/transforms/collectives:reduce_scatter_decomposer_test \
+//xla/hlo/transforms/collectives:reduce_scatter_reassociate_test \
+//xla/hlo/transforms/collectives:reduce_scatter_combiner_test \
 //xla/service:scatter_simplifier_test \
 //xla/service:sharding_propagation_test \
 //xla/service:sharding_remover_test \
