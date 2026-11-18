@@ -49,15 +49,10 @@ namespace mt = ::mlir::triton;
 
 HcuRegisterFileClass GetHcuRegisterFileClass(
     const stream_executor::RocmComputeCapability& rocm_cc) {
-  const std::string arch = rocm_cc.gfx_version();
-  // Only these two parts are built with a 768-entry VGPR file; every other HCU
-  // part has 512. Matches -support-768-vgprs / -support-512-vgprs in the Triton
-  // HCU backend.
-  if (arch == "gfx936" || arch == "gfx938") {
+  if (rocm_cc.hcu_768_vgpr()) {
     return HcuRegisterFileClass::k768Vgpr;
   }
-  if (arch == "gfx926" || arch == "gfx928" || arch == "gfx92a" ||
-      arch == "gfx946") {
+  if (rocm_cc.hcu_512_vgpr()) {
     return HcuRegisterFileClass::k512Vgpr;
   }
   return HcuRegisterFileClass::kNotHcu;
