@@ -5,9 +5,9 @@
 # variable-in-variable inside the variables
 #
 # How a pipeline is triggered:
-#   * MR to main or develop -> core ci + quality-gate
+#   * MR to main, develop or release/* -> core ci + quality-gate
 #   * push / merge to main -> full ci
-#   * webui "Run pipeline" on any branch -> jax ci
+#   * webui "Run pipeline" on any branch -> jax, core and full ci
 #
 # CI/CD variables consumed below (group or project level):
 #   HARBOR_SITE           DTK image registry, image ${HARBOR_SITE}/hcu/base/dtk:${DTK_IMAGE_TAG}
@@ -31,11 +31,11 @@ variables:
 
 workflow:
   rules:
-    # MR pipelines: core ci + quality-gate
+    # MR pipelines: quality-gate, plus core ci in the jobs below.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     # Branch pipelines only for main: push / merge into main runs full ci.
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
-    # "Run pipeline" from the UI, used to trigger jax ci on a branch.
+    # "Run pipeline" from the UI, runs jax, core and full ci on any branch.
     - if: $CI_PIPELINE_SOURCE == "web"
 
 # ---------------------------------------------------------------------------
@@ -160,7 +160,7 @@ xla-core-test:
   timeout: 4h
   interruptible: true
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(main|develop)$/'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(main|develop|release\/.*)$/'
       changes:
         - xla/**/*
         - third_party/**/*
@@ -171,6 +171,7 @@ xla-core-test:
         - WORKSPACE
         - .bazelrc
         - .gitlab-ci.yml
+    - if: '$CI_PIPELINE_SOURCE == "web"'
   needs: []
   script:
     - source /opt/dtk/env.sh
@@ -206,6 +207,7 @@ xla-full-test:
         - WORKSPACE
         - .bazelrc
         - .gitlab-ci.yml
+    - if: '$CI_PIPELINE_SOURCE == "web"'
   needs: []
   script:
     - source /opt/dtk/env.sh
