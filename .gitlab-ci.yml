@@ -80,6 +80,7 @@ workflow:
 
 quality-gate:
   stage: quality-gate
+  image: "${HARBOR_SITE}/hcu/base/dtk:${DTK_IMAGE_TAG}"
   allow_failure: true
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(main|develop|release\/.*)$/'
@@ -89,10 +90,15 @@ quality-gate:
     - test -n "${PYPI_URL}" || (echo "PYPI_URL is not set for this pipeline (check CI/CD Variables; protected variables are not available to unprotected branches)" && exit 1)
     - export PIP_INDEX_URL="${PYPI_URL%/}/nightly/dtk/+simple/"
     - export PIP_TRUSTED_HOST=$(echo "${PIP_INDEX_URL}" | sed -E 's#^[A-Za-z]+://##; s#[:/].*$##')
-    - pip install hygon_quality_gate[scanners] -i "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}"
+    - GATE_VENV=$(mktemp -d)
+    - python3.12 -m venv "${GATE_VENV}"
+    - source "${GATE_VENV}/bin/activate"
+    - python --version
+    - python -m pip install 'hygon_quality_gate[scanners]' -i "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}"
     - python -m hygon_pr_gate.install_tools
+    # Fetch the target branch for the base comparison.
     - git fetch origin $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
-    - quality-pr-scan --base origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME} --head ${CI_COMMIT_SHA}
+    - '"${GATE_VENV}/bin/quality-pr-scan" --base "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}" --head "${CI_COMMIT_SHA}"'
 
 # ---------------------------------------------------------------------------
 # JAX CI -- manual ("Run pipeline"), 4 cards
