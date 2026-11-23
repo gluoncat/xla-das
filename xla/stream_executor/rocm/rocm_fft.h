@@ -52,6 +52,11 @@ class ROCMFftPlan : public fft::Plan {
 
   // Get FFT direction in hipFFT based on FFT type.
   int GetFftDirection() const;
+
+  // True when hipFFT may write to the out-of-place input buffer, so DoFft
+  // must run on a copied input no matter what the env switch says. C2R and Z2D
+  // always copy, even at the ranks where the clobber was not reproduced.
+  bool CopiesInputForSafety() const;
   hipfftHandle GetPlan() const {
     if (IsInitialized()) {
       return plan_;
